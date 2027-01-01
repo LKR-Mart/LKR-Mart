@@ -1,3 +1,5 @@
+const WHATSAPP_NUMBER = "918252948358";
+
 const PRODUCTS = [
   {
     id: 1, name: "Aashirvaad Chakki Atta", unit: "5 kg", price: 235, mrp: 270,
@@ -195,12 +197,19 @@ function closeDetail(e) {
   if (e.target.id === "detailModal") hideDetail();
 }
 
-function renderCart() {
+function getCartSnapshot() {
   const items = Object.entries(state.cart).map(([id, qty]) => {
     const p = PRODUCTS.find(x => x.id === Number(id));
     return p ? { ...p, qty } : null;
   }).filter(Boolean);
 
+  const sub = items.reduce((s, x) => s + x.price * x.qty, 0);
+  const fee = sub >= 299 ? 0 : 15;
+  return { items, sub, fee, total: sub + fee };
+}
+
+function renderCart() {
+  const { items, sub, fee, total } = getCartSnapshot();
   const count = items.reduce((s, x) => s + x.qty, 0);
   const badge = document.getElementById("cartBadge");
   badge.textContent = count;
@@ -215,11 +224,9 @@ function renderCart() {
     return;
   }
 
-  const sub = items.reduce((s, x) => s + x.price * x.qty, 0);
-  const fee = sub >= 299 ? 0 : 15;
   document.getElementById("subTotal").textContent = `₹${sub}`;
   document.getElementById("deliveryFee").textContent = fee === 0 ? "FREE" : `₹${fee}`;
-  document.getElementById("grandTotal").textContent = `₹${sub + fee}`;
+  document.getElementById("grandTotal").textContent = `₹${total}`;
   summary.classList.remove("hidden");
 
   container.innerHTML = items.map(x => `
@@ -238,35 +245,61 @@ function renderCart() {
   `).join("");
 }
 
+function buildWhatsAppOrderText(orderId, items, total, pay, addr) {
+  const lines = items.map(p => `- ${p.name} (${p.unit}) x ${p.qty} = ₹${p.price * p.qty}`).join("\n");
+  const mapLine = state.coords
+    ? `Google Maps: https://maps.google.com/?q=${state.coords.lat},${state.coords.lon}`
+    : "Google Maps: Location not shared";
+  return [
+    `Hello LKR Mart! Order #${orderId}`,
+    lines,
+    `Total: ₹${total}`,
+    `Payment: ${pay}`,
+    `Address: ${addr}`,
+    mapLine
+  ].join("\n");
+}
+
+function openWhatsAppWithText(text) {
+  const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  window.open(url, "_blank");
+}
+
 function placeOrder() {
+  const { items, total } = getCartSnapshot();
+  if (!items.length) return showToast("Cart khali hai.");
+
   const addr = document.getElementById("addressInput").value.trim() || "Lakhisarai 811311";
   const pay = document.querySelector('input[name="payMode"]:checked').value;
-  const total = document.getElementById("grandTotal").textContent;
+  const orderId = "LKR" + Date.now().toString().slice(-5);
+  const mapLink = state.coords ? `https://maps.google.com/?q=${state.coords.lat},${state.coords.lon}` : "";
+
   state.orders.unshift({
-    id: "LKR" + Date.now().toString().slice(-5),
+    id: orderId,
     date: new Date().toLocaleDateString("en-IN"),
-    total,
+    total: `₹${total}`,
     pay,
-    addr
+    addr,
+    mapLink
   });
   state.cart = {};
   save();
-  showToast("Order Confirmed! Jaldi deliver hoga 🎉");
+  showToast("Order saved! WhatsApp par bhej rahe hain...");
+
+  const msg = buildWhatsAppOrderText(orderId, items, total, pay, addr);
+  openWhatsAppWithText(msg);
   switchTab("profile");
 }
 
 function orderOnWhatsApp() {
+  const { items, total } = getCartSnapshot();
+  if (!items.length) return showToast("Cart khali hai.");
+
   const addr = document.getElementById("addressInput").value.trim() || "Lakhisarai 811311";
-  const lines = Object.entries(state.cart).map(([id, qty]) => {
-    const p = PRODUCTS.find(x => x.id === Number(id));
-    return `- ${p.name} (${p.unit}) x ${qty} = ₹${p.price * qty}`;
-  }).join("%0A");
-  const total = document.getElementById("grandTotal").textContent;
-  const mapLink = state.coords
-    ? `%0AMap: https://maps.google.com/?q=${state.coords.lat},${state.coords.lon}`
-    : "";
-  const msg = `Hello LKR Mart!%0A${lines}%0ATotal: ${total}%0AAddress: ${encodeURIComponent(addr)}${mapLink}`;
-  window.open(`https://wa.me/919999999999?text=${msg}`, "_blank");
+  const pay = document.querySelector('input[name="payMode"]:checked').value;
+  const orderId = "LKR" + Date.now().toString().slice(-5);
+  const msg = buildWhatsAppOrderText(orderId, items, total, pay, addr);
+  openWhatsAppWithText(msg);
 }
 
 function renderAll() {
@@ -298,6 +331,7 @@ function renderAll() {
         <div class="card-box">
           <strong>Order #${o.id}</strong> • ${o.total}
           <p class="muted">${o.date} | ${o.pay} | ${o.addr}</p>
+          ${o.mapLink ? `<p><a href="${o.mapLink}" target="_blank" rel="noopener">📍 Open Location</a></p>` : ""}
         </div>`).join("")
     : `<div class="empty">Abhi koi order nahi hai.</div>`;
 
