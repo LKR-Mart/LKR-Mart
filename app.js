@@ -200,10 +200,10 @@ function closeDetail(e) {
 function getCartSnapshot() {
   const items = Object.entries(state.cart).map(([id, qty]) => {
     const p = PRODUCTS.find(x => x.id === Number(id));
-    return p ? { ...p, qty } : null;
+    return p ? { ...p, qty, lineTotal: p.price * qty } : null;
   }).filter(Boolean);
 
-  const sub = items.reduce((s, x) => s + x.price * x.qty, 0);
+  const sub = items.reduce((s, x) => s + x.lineTotal, 0);
   const fee = sub >= 299 ? 0 : 15;
   return { items, sub, fee, total: sub + fee };
 }
@@ -234,7 +234,7 @@ function renderCart() {
       <img src="${x.img}" alt="${x.name}" />
       <div class="cart-info">
         <div class="p-name">${x.name}</div>
-        <div class="p-unit">${x.unit} • ₹${x.price} each</div>
+        <div class="p-unit">${x.unit} • ₹${x.price} each = <strong>₹${x.lineTotal}</strong></div>
       </div>
       <div class="stepper">
         <button onclick="updateQty(${x.id}, -1)">−</button>
@@ -245,28 +245,40 @@ function renderCart() {
   `).join("");
 }
 
-function buildWhatsAppOrderText(orderId, items, total, pay, addr) {
-  const lines = items.map(p => `- ${p.name} (${p.unit}) x ${p.qty} = ₹${p.price * p.qty}`).join("\n");
+function buildWhatsAppOrderText(orderId, items, sub, fee, total, pay, addr) {
+  const itemBlocks = items.map((p, i) => [
+    `${i + 1}. ${p.name} (${p.unit})`,
+    `   Rate: ₹${p.price} x ${p.qty} = ₹${p.lineTotal}`,
+    `   Photo: ${p.img}`
+  ].join("\n")).join("\n\n");
+
   const mapLine = state.coords
     ? `Google Maps: https://maps.google.com/?q=${state.coords.lat},${state.coords.lon}`
     : "Google Maps: Location not shared";
+
   return [
-    `Hello LKR Mart! Order #${orderId}`,
-    lines,
-    `Total: ₹${total}`,
-    `Payment: ${pay}`,
+    `🛒 *LKR MART — NEW ORDER*`,
+    `Order ID: #${orderId}`,
+    `--------------------------------`,
+    itemBlocks,
+    `--------------------------------`,
+    `Items Total: ₹${sub}`,
+    `Delivery Charge: ${fee === 0 ? "FREE" : `₹${fee}`}`,
+    `*Grand Total: ₹${total}*`,
+    `Payment Mode: ${pay}`,
     `Address: ${addr}`,
     mapLine
   ].join("\n");
 }
 
 function openWhatsAppWithText(text) {
-  const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-  window.open(url, "_blank");
+  const cleanNumber = String(WHATSAPP_NUMBER).replace(/\D/g, "");
+  const url = `https://api.whatsapp.com/send?phone=${cleanNumber}&text=${encodeURIComponent(text)}`;
+  window.location.href = url;
 }
 
 function placeOrder() {
-  const { items, total } = getCartSnapshot();
+  const { items, sub, fee, total } = getCartSnapshot();
   if (!items.length) return showToast("Cart khali hai.");
 
   const addr = document.getElementById("addressInput").value.trim() || "Lakhisarai 811311";
@@ -280,25 +292,26 @@ function placeOrder() {
     total: `₹${total}`,
     pay,
     addr,
-    mapLink
+    mapLink,
+    items: items.map(x => ({ name: x.name, unit: x.unit, price: x.price, qty: x.qty, lineTotal: x.lineTotal, img: x.img }))
   });
   state.cart = {};
   save();
   showToast("Order saved! WhatsApp par bhej rahe hain...");
 
-  const msg = buildWhatsAppOrderText(orderId, items, total, pay, addr);
+  const msg = buildWhatsAppOrderText(orderId, items, sub, fee, total, pay, addr);
   openWhatsAppWithText(msg);
   switchTab("profile");
 }
 
 function orderOnWhatsApp() {
-  const { items, total } = getCartSnapshot();
+  const { items, sub, fee, total } = getCartSnapshot();
   if (!items.length) return showToast("Cart khali hai.");
 
   const addr = document.getElementById("addressInput").value.trim() || "Lakhisarai 811311";
   const pay = document.querySelector('input[name="payMode"]:checked').value;
   const orderId = "LKR" + Date.now().toString().slice(-5);
-  const msg = buildWhatsAppOrderText(orderId, items, total, pay, addr);
+  const msg = buildWhatsAppOrderText(orderId, items, sub, fee, total, pay, addr);
   openWhatsAppWithText(msg);
 }
 
@@ -331,7 +344,18 @@ function renderAll() {
         <div class="card-box">
           <strong>Order #${o.id}</strong> • ${o.total}
           <p class="muted">${o.date} | ${o.pay} | ${o.addr}</p>
-          ${o.mapLink ? `<p><a href="${o.mapLink}" target="_blank" rel="noopener">📍 Open Location</a></p>` : ""}
+          ${Array.isArray(o.items) && o.items.length ? `
+            <div style="margin-top:8px; display:grid; gap:6px;">
+              ${o.items.map(it => `
+                <div style="display:flex; align-items:center; gap:8px; font-size:12.5px;">
+                  <img src="${it.img}" alt="${it.name}" style="width:36px; height:36px; border-radius:6px; object-fit:cover;" />
+                  <div style="flex:1;">${it.name} (${it.unit}) x ${it.qty}</div>
+                  <strong>₹${it.lineTotal}</strong>
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+          ${o.mapLink ? `<p style="margin-top:6px;"><a href="${o.mapLink}" target="_blank" rel="noopener">📍 Open Location</a></p>` : ""}
         </div>`).join("")
     : `<div class="empty">Abhi koi order nahi hai.</div>`;
 
