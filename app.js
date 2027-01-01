@@ -286,6 +286,59 @@ function renderAll() {
   renderCart();
 }
 
+function requestLocation() {
+  const locText = document.getElementById("userLocation");
+  const addrInput = document.getElementById("addressInput");
+
+  if (!navigator.geolocation) {
+    showToast("Aapka browser location support nahi karta.");
+    return;
+  }
+
+  locText.textContent = "📍 Location dhoondh rahe hain...";
+
+  navigator.geolocation.getCurrentPosition(
+    async (position) => {
+      const lat = position.coords.latitude;
+      const lon = position.coords.longitude;
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+        const data = await res.json();
+        const area = data.address.suburb || data.address.neighbourhood || data.address.city || data.address.town || "Lakhisarai";
+        const pin = data.address.postcode || "811311";
+
+        const fullLoc = `📍 ${area} • ${pin}`;
+        locText.textContent = fullLoc;
+        localStorage.setItem("lkr_location", fullLoc);
+
+        if (addrInput && !addrInput.value) {
+          addrInput.value = data.display_name;
+        }
+        showToast("Location mil gayi! ✅");
+      } catch (err) {
+        locText.textContent = `📍 Lat: ${lat.toFixed(3)}, Lon: ${lon.toFixed(3)}`;
+        showToast("Location save ho gayi!");
+      }
+    },
+    (error) => {
+      locText.textContent = "📍 Lakhisarai • 811311 (Tap to retry)";
+      if (error.code === 1) {
+        showToast("Aapne location permission deny kar di.");
+      } else {
+        showToast("Location nahi mil saki. GPS ON karein.");
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+// Saved location wapas dikhane ke liye
+const savedLoc = localStorage.getItem("lkr_location");
+if (savedLoc) {
+  document.getElementById("userLocation").textContent = savedLoc;
+}
+
 document.getElementById("searchInput").addEventListener("input", e => {
   state.search = e.target.value;
   renderAll();
