@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FC5531" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="LKR Mart" />
+  <title>LKR Mart — Lakhisarai Ki Apni Dukaan</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-row">
+        <div>
+          <h1 class="brand-title">LKR <span>Mart</span></h1>
+          <p class="location-text">📍 Lakhisarai • 811311</p>
+        </div>
+        <button id="installBtn" class="install-pill hidden">Install App</button>
+      </div>
+      <div class="search-box">
+        <span>🔍</span>
+        <input id="searchInput" type="text" placeholder="Search atta, milk, oil, vegetables..." />
+      </div>
+    </header>
+
+    <!-- Main Scroll Area -->
+    <main class="content">
+      <!-- HOME VIEW -->
+      <section id="view-home" class="view active">
+        <div class="hero-banner">
+          <div>
+            <span class="hero-badge">⚡ 25-30 Min Delivery</span>
+            <h2>Fresh groceries at your door</h2>
+            <p>Lakhisarai ke har mohalle mein seedha aur sasta delivery.</p>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h3>Shop by Category</h3>
+          <button class="link-btn" onclick="switchTab('category')">See all</button>
+        </div>
+        <div id="homeCategories" class="chip-row"></div>
+
+        <div class="section-head">
+          <h3>Popular Near You</h3>
+        </div>
+        <div id="homeProducts" class="product-grid"></div>
+      </section>
+
+      <!-- CATEGORY VIEW -->
+      <section id="view-category" class="view">
+        <div class="section-head"><h3>All Categories</h3></div>
+        <div id="categoryChips" class="chip-row wrap"></div>
+        <div id="categoryProducts" class="product-grid"></div>
+      </section>
+
+      <!-- HOT DELIVERY VIEW -->
+      <section id="view-hot" class="view">
+        <div class="hot-banner">
+          <h2>🔥 Hot Delivery</h2>
+          <p>Ye items Lakhisarai mein abhi sabse zyada order ho rahe hain aur 20 min mein deliver honge.</p>
+        </div>
+        <div id="hotProducts" class="product-grid"></div>
+      </section>
+
+      <!-- CART VIEW -->
+      <section id="view-cart" class="view">
+        <div class="section-head"><h3>Your Cart</h3></div>
+        <div id="cartItems"></div>
+        <div id="cartSummary" class="card-box hidden">
+          <div class="summary-row"><span>Items Total</span><strong id="subTotal">₹0</strong></div>
+          <div class="summary-row"><span>Delivery Charge</span><strong id="deliveryFee">₹15</strong></div>
+          <div class="summary-row total"><span>To Pay</span><strong id="grandTotal">₹0</strong></div>
+
+          <label class="field-label">Delivery Address (Lakhisarai)</label>
+          <input id="addressInput" class="input-field" type="text" placeholder="Mohalla / Near landmark, 811311" />
+
+          <label class="field-label">Payment Mode</label>
+          <div class="pay-options">
+            <label><input type="radio" name="payMode" value="Cash on Delivery" checked /> Cash on Delivery</label>
+            <label><input type="radio" name="payMode" value="UPI on Delivery" /> UPI</label>
+          </div>
+
+          <button class="primary-btn" onclick="placeOrder()">Place Order</button>
+          <button class="wa-btn" onclick="orderOnWhatsApp()">Order via WhatsApp</button>
+        </div>
+      </section>
+
+      <!-- PROFILE VIEW -->
+      <section id="view-profile" class="view">
+        <div class="profile-card">
+          <div class="avatar">L</div>
+          <div>
+            <h3>LKR Mart Customer</h3>
+            <p>Lakhisarai, Bihar • 811311</p>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <div class="setting-row">
+            <div>
+              <strong>Dark Mode</strong>
+              <p class="muted">White / Dark theme badlein</p>
+            </div>
+            <label class="switch">
+              <input id="themeToggle" type="checkbox" onchange="toggleTheme()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-head"><h3>❤️ My Favourites</h3></div>
+        <div id="favProducts" class="product-grid"></div>
+
+        <div class="section-head"><h3>📦 Recent Orders</h3></div>
+        <div id="orderHistory"></div>
+      </section>
+    </main>
+
+    <!-- Product Detail Modal -->
+    <div id="detailModal" class="modal hidden" onclick="closeDetail(event)">
+      <div class="modal-sheet">
+        <button class="close-btn" onclick="hideDetail()">✕</button>
+        <div class="detail-img-wrap">
+          <img id="detailImg" src="" alt="" />
+          <button id="detailFavBtn" class="fav-fab">♡</button>
+        </div>
+        <span id="detailTag" class="eta-badge">⚡ 25 min</span>
+        <h2 id="detailName"></h2>
+        <p id="detailUnit" class="muted"></p>
+        <div class="detail-price-row">
+          <strong id="detailPrice"></strong>
+          <span id="detailMrp" class="mrp"></span>
+        </div>
+        <p id="detailDesc" class="detail-desc"></p>
+        <div id="detailAction" class="detail-action"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation (5 Tabs) -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
+        <span class="nav-ico">🏠</span><span>Home</span>
+      </button>
+      <button class="nav-btn" data-tab="category" onclick="switchTab('category')">
+        <span class="nav-ico">▦</span><span>Category</span>
+      </button>
+      <button class="nav-btn" data-tab="hot" onclick="switchTab('hot')">
+        <span class="nav-ico">🔥</span><span>Hot Delivery</span>
+      </button>
+      <button class="nav-btn" data-tab="cart" onclick="switchTab('cart')">
+        <span class="nav-ico">🛒</span><span>Cart</span>
+        <span id="cartBadge" class="badge hidden">0</span>
+      </button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+        <span class="nav-ico">👤</span><span>Profile</span>
+      </button>
+    </nav>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "LKR Mart - Lakhisarai Grocery",
+  "short_name": "LKR Mart",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FC5531",
+  "theme_color": "#FC5531",
+  "icons": [
+    {
+      "src": "https://via.placeholder.com/192/FC5531/FFFFFF?text=LKR",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://via.placeholder.com/512/FC5531/FFFFFF?text=LKR",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
