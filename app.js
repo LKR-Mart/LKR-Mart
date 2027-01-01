@@ -58,6 +58,7 @@ let state = {
   cart: JSON.parse(localStorage.getItem("lkr_cart") || "{}"),
   favs: JSON.parse(localStorage.getItem("lkr_favs") || "[]"),
   orders: JSON.parse(localStorage.getItem("lkr_orders") || "[]"),
+  coords: JSON.parse(localStorage.getItem("lkr_coords") || "null"),
   theme: localStorage.getItem("lkr_theme") || "light",
   activeProductId: null
 };
@@ -73,13 +74,16 @@ function showToast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg;
   t.classList.remove("hidden");
-  setTimeout(() => t.classList.add("hidden"), 2000);
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
 }
 
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
-  document.getElementById("themeToggle").checked = state.theme === "dark";
+  const toggle = document.getElementById("themeToggle");
+  if (toggle) toggle.checked = state.theme === "dark";
 }
+
 function toggleTheme() {
   state.theme = state.theme === "light" ? "dark" : "light";
   save();
@@ -186,6 +190,7 @@ function hideDetail() {
   state.activeProductId = null;
   document.getElementById("detailModal").classList.add("hidden");
 }
+
 function closeDetail(e) {
   if (e.target.id === "detailModal") hideDetail();
 }
@@ -237,7 +242,13 @@ function placeOrder() {
   const addr = document.getElementById("addressInput").value.trim() || "Lakhisarai 811311";
   const pay = document.querySelector('input[name="payMode"]:checked').value;
   const total = document.getElementById("grandTotal").textContent;
-  state.orders.unshift({ id: "LKR" + Date.now().toString().slice(-5), date: new Date().toLocaleDateString("en-IN"), total, pay, addr });
+  state.orders.unshift({
+    id: "LKR" + Date.now().toString().slice(-5),
+    date: new Date().toLocaleDateString("en-IN"),
+    total,
+    pay,
+    addr
+  });
   state.cart = {};
   save();
   showToast("Order Confirmed! Jaldi deliver hoga 🎉");
@@ -251,13 +262,18 @@ function orderOnWhatsApp() {
     return `- ${p.name} (${p.unit}) x ${qty} = ₹${p.price * qty}`;
   }).join("%0A");
   const total = document.getElementById("grandTotal").textContent;
-  const msg = `Hello LKR Mart!%0A${lines}%0ATotal: ${total}%0AAddress: ${encodeURIComponent(addr)}`;
+  const mapLink = state.coords
+    ? `%0AMap: https://maps.google.com/?q=${state.coords.lat},${state.coords.lon}`
+    : "";
+  const msg = `Hello LKR Mart!%0A${lines}%0ATotal: ${total}%0AAddress: ${encodeURIComponent(addr)}${mapLink}`;
   window.open(`https://wa.me/919999999999?text=${msg}`, "_blank");
 }
 
 function renderAll() {
   const q = state.search.toLowerCase();
-  const filtered = PRODUCTS.filter(p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+  const filtered = PRODUCTS.filter(p =>
+    p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+  );
 
   const chipHTML = CATEGORIES.map(c =>
     `<button class="chip ${state.category === c ? "active" : ""}" onclick="setCategory('${c}')">${c}</button>`
@@ -265,7 +281,9 @@ function renderAll() {
   document.getElementById("homeCategories").innerHTML = chipHTML;
   document.getElementById("categoryChips").innerHTML = chipHTML;
 
-  const homeList = state.category === "All" ? filtered : filtered.filter(p => p.category === state.category);
+  const homeList = state.category === "All"
+    ? filtered
+    : filtered.filter(p => p.category === state.category);
   document.getElementById("homeProducts").innerHTML = homeList.map(productCardHTML).join("") || `<div class="empty">Koi item nahi mila</div>`;
   document.getElementById("categoryProducts").innerHTML = homeList.map(productCardHTML).join("") || `<div class="empty">Koi item nahi mila</div>`;
   document.getElementById("hotProducts").innerHTML = filtered.filter(p => p.hot).map(productCardHTML).join("");
@@ -286,56 +304,62 @@ function renderAll() {
   renderCart();
 }
 
-function requestLocation() {
+function requestLocation(silent = false) {
   const locText = document.getElementById("userLocation");
   const addrInput = document.getElementById("addressInput");
 
   if (!navigator.geolocation) {
-    showToast("Aapka browser location support nahi karta.");
+    if (!silent) showToast("Aapka browser location support nahi karta.");
     return;
   }
 
-  locText.textContent = "📍 Location dhoondh rahe hain...";
+  if (locText) locText.textContent = "📍 Location dhoondh rahe hain...";
 
   navigator.geolocation.getCurrentPosition(
     async (position) => {
       const lat = position.coords.latitude;
       const lon = position.coords.longitude;
+      state.coords = { lat, lon };
+      localStorage.setItem("lkr_coords", JSON.stringify(state.coords));
 
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
         const data = await res.json();
-        const area = data.address.suburb || data.address.neighbourhood || data.address.city || data.address.town || "Lakhisarai";
-        const pin = data.address.postcode || "811311";
+        const addr = data.address || {};
+        const area = addr.suburb || addr.neighbourhood || addr.city || addr.town || addr.village || "Lakhisarai";
+        const pin = addr.postcode || "811311";
 
         const fullLoc = `📍 ${area} • ${pin}`;
-        locText.textContent = fullLoc;
+        if (locText) locText.textContent = fullLoc;
         localStorage.setItem("lkr_location", fullLoc);
 
-        if (addrInput && !addrInput.value) {
+        if (addrInput && !addrInput.value && data.display_name) {
           addrInput.value = data.display_name;
         }
-        showToast("Location mil gayi! ✅");
+        if (!silent) showToast("Location mil gayi! ✅");
       } catch (err) {
-        locText.textContent = `📍 Lat: ${lat.toFixed(3)}, Lon: ${lon.toFixed(3)}`;
-        showToast("Location save ho gayi!");
+        const fallbackLoc = `📍 ${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+        if (locText) locText.textContent = fallbackLoc;
+        localStorage.setItem("lkr_location", fallbackLoc);
+        if (!silent) showToast("Location save ho gayi!");
       }
     },
     (error) => {
-      locText.textContent = "📍 Lakhisarai • 811311 (Tap to retry)";
-      if (error.code === 1) {
-        showToast("Aapne location permission deny kar di.");
-      } else {
-        showToast("Location nahi mil saki. GPS ON karein.");
+      if (locText) locText.textContent = "📍 Lakhisarai • 811311 (Tap to allow)";
+      if (!silent) {
+        if (error.code === 1) {
+          showToast("Location deny hai. Chrome settings se Allow karein.");
+        } else {
+          showToast("GPS ON karke dobara try karein.");
+        }
       }
     },
     { enableHighAccuracy: true, timeout: 10000 }
   );
 }
 
-// Saved location wapas dikhane ke liye
 const savedLoc = localStorage.getItem("lkr_location");
-if (savedLoc) {
+if (savedLoc && document.getElementById("userLocation")) {
   document.getElementById("userLocation").textContent = savedLoc;
 }
 
@@ -364,3 +388,8 @@ document.getElementById("installBtn").addEventListener("click", async () => {
 
 applyTheme();
 renderAll();
+
+// App khulte hi location permission maange
+window.addEventListener("DOMContentLoaded", () => {
+  requestLocation(true);
+});
